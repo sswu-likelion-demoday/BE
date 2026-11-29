@@ -3,6 +3,11 @@ spring:
     activate:
       on-profile: prod
 
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
