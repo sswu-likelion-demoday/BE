@@ -1,5 +1,5 @@
 package com.sujeongring.domain.quest.dto.response;
-
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 public record AiQuizResponse(
@@ -16,6 +16,7 @@ public record AiQuizResponse(
     ) {
     }
 
+    @Schema(name = "AiQuizOption")
     public record Option(
             int optionId,
             String content
