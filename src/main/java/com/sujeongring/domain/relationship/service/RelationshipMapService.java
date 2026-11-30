@@ -9,6 +9,7 @@ import com.sujeongring.domain.relationship.policy.RelationshipUnlockPolicy;
 import com.sujeongring.domain.chat.exception.ChatErrorCode;
 import com.sujeongring.domain.chat.exception.ChatException;
 import com.sujeongring.domain.user.entity.User;
+import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.domain.user.repository.UserRepository;
 import com.sujeongring.global.error.CommonErrorCode;
 import com.sujeongring.global.error.exception.BaseException;
@@ -50,6 +51,12 @@ public class RelationshipMapService {
                                 oneMonthAgo
                         )
                         .stream()
+                        .filter(chatRoom -> {
+                            Relationship relationship = chatRoom.getRelationship();
+                            User partner = getPartner(relationship, userId);
+
+                            return partner.getStatus() == UserStatus.ACTIVE;
+                        })
                         .map(chatRoom ->
                                 toRelationshipItem(
                                         chatRoom,

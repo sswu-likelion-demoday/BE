@@ -3,6 +3,7 @@ package com.sujeongring.domain.relationship.service;
 import com.sujeongring.domain.relationship.enums.RelationshipStatus;
 import com.sujeongring.domain.relationship.exception.RelationshipErrorCode;
 import com.sujeongring.domain.relationship.repository.RelationshipRepository;
+import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.global.error.exception.BaseException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,11 +19,10 @@ public class RelationshipSlotService {
     private final RelationshipRepository relationshipRepository;
 
     public long getActiveRelationshipCount(Long userId) {
-        return relationshipRepository.countByUserAIdAndStatusOrUserBIdAndStatus(
+        return relationshipRepository.countActiveRelationshipsWithActivePartner(
                 userId,
                 RelationshipStatus.ACTIVE,
-                userId,
-                RelationshipStatus.ACTIVE
+                UserStatus.ACTIVE
         );
     }
 

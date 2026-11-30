@@ -11,6 +11,7 @@ import com.sujeongring.domain.chat.repository.ChatRoomRepository;
 import com.sujeongring.domain.relationship.entity.Relationship;
 import com.sujeongring.domain.relationship.enums.RelationshipStatus;
 import com.sujeongring.domain.user.entity.User;
+import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,7 @@ public class ChatMessageWriteService {
 
         validateParticipant(relationship, userId);
         validateWritable(relationship);
+        validateActiveParticipants(relationship);
 
         User sender =
                 userRepository.findById(userId)
@@ -92,6 +94,15 @@ public class ChatMessageWriteService {
 
     private void validateWritable(Relationship relationship) {
         if (relationship.getStatus() != RelationshipStatus.ACTIVE) {
+            throw new ChatException(
+                    ChatErrorCode.CHAT_ROOM_NOT_WRITABLE
+            );
+        }
+    }
+
+    private void validateActiveParticipants(Relationship relationship) {
+        if (relationship.getUserA().getStatus() != UserStatus.ACTIVE
+                || relationship.getUserB().getStatus() != UserStatus.ACTIVE) {
             throw new ChatException(
                     ChatErrorCode.CHAT_ROOM_NOT_WRITABLE
             );
