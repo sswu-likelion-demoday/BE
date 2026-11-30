@@ -10,14 +10,21 @@ import com.sujeongring.domain.user.service.UserService;
 import com.sujeongring.global.auth.CurrentUserId;
 import com.sujeongring.global.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/users")
+@Tag(
+        name = "마이페이지",
+        description = "내 정보, 매칭 정보 및 회원 탈퇴 관련 API"
+)
 public class UserController {
 
     private final UserService myPageService;
@@ -48,13 +55,41 @@ public class UserController {
         );
     }
 
-    @PatchMapping("/me/profile")
-    public ApiResponse<UpdateMyProfileResponse> updateMyProfile(
+    @PatchMapping(
+            value = "/me/profile",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    @Operation(
+            summary = "내 정보 및 프로필 이미지 수정",
+            description = "닉네임, 학과명 및 프로필 이미지를 수정합니다."
+    )
+    public ApiResponse<UpdateMyProfileResponse> updateMyProfileWithImage(
             @CurrentUserId Long userId,
-            @RequestBody UpdateMyProfileRequest request
+
+            @RequestParam(required = false)
+            String nickname,
+
+            @RequestParam(required = false)
+            String departmentName,
+
+            @RequestPart(
+                    value = "profileImage",
+                    required = false
+            )
+            MultipartFile profileImage
     ) {
+        UpdateMyProfileRequest request =
+                new UpdateMyProfileRequest(
+                        nickname,
+                        departmentName
+                );
+
         UpdateMyProfileResponse response =
-                myPageService.updateMyProfile(userId, request);
+                myPageService.updateMyProfile(
+                        userId,
+                        request,
+                        profileImage
+                );
 
         return ApiResponse.success(
                 "내 정보가 수정되었습니다.",
