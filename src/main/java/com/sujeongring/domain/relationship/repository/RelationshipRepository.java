@@ -4,6 +4,7 @@ package com.sujeongring.domain.relationship.repository;
 import com.sujeongring.domain.chat.entity.ChatRoom;
 import com.sujeongring.domain.relationship.entity.Relationship;
 import com.sujeongring.domain.relationship.enums.RelationshipStatus;
+import com.sujeongring.domain.user.enums.UserStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -35,6 +36,22 @@ public interface RelationshipRepository
             Long userAId,
             RelationshipStatus statusB,
             Long userBId
+    );
+
+    @Query("""
+    SELECT COUNT(r)
+    FROM Relationship r
+    WHERE r.status = :relationshipStatus
+      AND (
+          (r.userA.id = :userId AND r.userB.status = :userStatus)
+          OR
+          (r.userB.id = :userId AND r.userA.status = :userStatus)
+      )
+    """)
+    long countActiveRelationshipsWithActivePartner(
+            @Param("userId") Long userId,
+            @Param("relationshipStatus") RelationshipStatus relationshipStatus,
+            @Param("userStatus") UserStatus userStatus
     );
 
     @Query("""
