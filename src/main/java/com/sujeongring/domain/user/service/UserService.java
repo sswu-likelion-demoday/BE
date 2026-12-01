@@ -24,7 +24,8 @@ import com.sujeongring.domain.user.entity.UserFriendType;
 import com.sujeongring.domain.user.dto.request.MatchingProfileUpdateRequest;
 import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.domain.auth.service.RefreshTokenService;
-import org.springframework.transaction.annotation.Transactional;
+import com.sujeongring.global.s3.S3Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -44,6 +45,7 @@ public class UserService {
     private final UserFriendTypeRepository friendTypeRepository;
     private final SajuProfileRepository sajuProfileRepository;
     private final RefreshTokenService refreshTokenService;
+    private final S3Service s3Service;
 
     public MyPageHomeResponse getMyPageHome(Long userId) {
 
@@ -63,50 +65,96 @@ public class UserService {
 
         return new MyPageHomeResponse(
                 user.getNickname(),
-                user.getProfileImageUrl(),
+                s3Service.getPresignedUrl(
+                        user.getProfileImageUrl()
+                ),
                 user.getDepartmentName(),
                 studentNumber,
                 admissionYear
         );
     }
 
-
     @Transactional
     public UpdateMyProfileResponse updateMyProfile(
             Long userId,
-            UpdateMyProfileRequest request
+            UpdateMyProfileRequest request,
+            MultipartFile profileImage
     ) {
+        // 1. 사용자 조회
         User user = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("사용자를 찾을 수 없습니다."));
+                        new BaseException(
+                                UserErrorCode.USER_NOT_FOUND
+                        )
+                );
 
-        // 닉네임 유효성 검사
+        // 2. 닉네임 유효성 검사
         if (request.nickname() != null) {
             if (request.nickname().isBlank()
                     || request.nickname().length() > 30) {
                 throw new IllegalArgumentException(
-                        "닉네임은 1~30자 이내여야 합니다.");
+                        "닉네임은 1~30자 이내여야 합니다."
+                );
             }
         }
 
-        // 학과명 유효성 검사
+        // 3. 학과명 유효성 검사
         if (request.departmentName() != null) {
             if (request.departmentName().isBlank()
                     || request.departmentName().length() > 50) {
                 throw new IllegalArgumentException(
-                        "학과명은 1~50자 이내여야 합니다.");
+                        "학과명은 1~50자 이내여야 합니다."
+                );
             }
         }
 
-        // 전달된 값만 변경
+        // 4. 프로필 이미지 검증 및 S3 업로드
+        if (profileImage != null && !profileImage.isEmpty()) {
+
+            String contentType = profileImage.getContentType();
+
+            if (contentType == null ||
+                    !List.of(
+                            "image/jpeg",
+                            "image/png",
+                            "image/webp"
+                    ).contains(contentType)) {
+
+                throw new IllegalArgumentException(
+                        "지원하지 않는 이미지 형식입니다."
+                );
+            }
+
+            if (profileImage.getSize() > 5 * 1024 * 1024L) {
+                throw new IllegalArgumentException(
+                        "프로필 이미지는 5MB 이하여야 합니다."
+                );
+            }
+
+            // S3 업로드 후 Object Key 반환
+            String profileImageKey =
+                    s3Service.uploadProfileImage(profileImage);
+
+            // DB에는 URL이 아닌 Object Key 저장
+            user.updateProfileImage(profileImageKey);
+        }
+
+        // 5. 닉네임 및 학과명 수정
         user.updateProfile(
                 request.nickname(),
                 request.departmentName()
         );
 
+        // 6. 이미지 조회용 Presigned URL 생성
+        String profileImageUrl =
+                s3Service.getPresignedUrl(
+                        user.getProfileImageUrl()
+                );
+
+        // 7. 수정된 정보 반환
         return new UpdateMyProfileResponse(
                 user.getNickname(),
-                user.getProfileImageUrl(),
+                profileImageUrl,
                 user.getDepartmentName()
         );
     }
@@ -385,29 +433,28 @@ public class UserService {
         }
     }
 
-    // 회원 탈퇴
+    // 회원 탈퇴 (Soft Delete)
     @Transactional
     public void withdraw(Long userId) {
 
-        // 1. 로그인한 사용자 조회
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "사용자를 찾을 수 없습니다."
+                        new BaseException(
+                                UserErrorCode.USER_NOT_FOUND
                         )
                 );
 
-        // 2. 이미 탈퇴한 회원인지 확인
+        // 이미 탈퇴한 회원인지 확인
         if (user.getStatus() == UserStatus.WITHDRAWN) {
             throw new IllegalStateException(
                     "이미 탈퇴한 회원입니다."
             );
         }
 
-        // 3. 회원 상태 변경
+        // 회원 상태 변경
         user.withdraw();
 
-        // 4. Refresh Token 삭제
+        // Refresh Token 삭제
         refreshTokenService.delete(userId);
     }
 }

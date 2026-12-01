@@ -130,5 +130,7 @@ public class User {
     // 회원 탈퇴
     public void withdraw() {
         this.status = UserStatus.WITHDRAWN;
+        this.studentNumber = "WD_" + this.id + "_" + this.studentNumber;
+        this.nickname = "탈퇴한 회원";
     }
 }

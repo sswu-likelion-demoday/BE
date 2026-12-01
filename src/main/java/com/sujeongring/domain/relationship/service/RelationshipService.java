@@ -19,6 +19,7 @@ import com.sujeongring.domain.relationship.exception.RelationshipException;
 import com.sujeongring.domain.relationship.policy.RelationshipUnlockPolicy;
 import com.sujeongring.domain.relationship.repository.RelationshipRepository;
 import com.sujeongring.domain.user.entity.User;
+import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.global.s3.ProfileImageResolver;
 import com.sujeongring.domain.user.entity.UserHobby;
 import com.sujeongring.domain.user.entity.UserInterest;
@@ -185,6 +186,8 @@ public class RelationshipService {
                 relationshipUnlockPolicy
                         .isContactUnlocked(relationship);
 
+        boolean withdrawn = partner.getStatus() == UserStatus.WITHDRAWN;
+
         List<String> interests =
                 interestsUnlocked
                         ? userInterestRepository
@@ -252,7 +255,7 @@ public class RelationshipService {
 
                 new PartnerProfileResponse.ValueField<>(
                         basicProfileUnlocked,
-                        basicProfileUnlocked
+                        basicProfileUnlocked && !withdrawn
                                 ? partner.getStudentNumber()
                                 : null
                 ),

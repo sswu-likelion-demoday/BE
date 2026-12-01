@@ -3,6 +3,7 @@ package com.sujeongring.domain.user.dto.response;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.sujeongring.domain.user.enums.CalendarType;
 import com.sujeongring.domain.user.enums.MbtiType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -23,7 +24,7 @@ public record MatchingProfileResponse(
         Saju saju
 
 ) {
-
+    @Schema(name = "MatchingProfileOption")
     public record Option(
             String code,
             String name
