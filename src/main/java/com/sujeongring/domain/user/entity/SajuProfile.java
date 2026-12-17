@@ -1,4 +1,3 @@
-
 package com.sujeongring.domain.user.entity;
 
 import com.sujeongring.domain.user.enums.CalendarType;
@@ -103,6 +102,18 @@ public class SajuProfile {
                 this.analyzedAt = null;
             }
         }
+    }
+
+    public boolean hasCachedGapja() {
+        return sajuData != null && !sajuData.isBlank();
+    }
+
+    public void updateSajuData(String gapja) {
+        if (gapja == null || gapja.isBlank()) {
+            throw new IllegalArgumentException("간지 데이터가 비어 있습니다.");
+        }
+        this.sajuData = gapja;
+        this.analyzedAt = LocalDateTime.now();
     }
 
     @PrePersist
