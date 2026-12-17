@@ -2,10 +2,7 @@ package com.sujeongring.global.jwt;
 
 import com.sujeongring.domain.auth.exception.AuthErrorCode;
 import com.sujeongring.global.error.exception.BaseException;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -13,11 +10,18 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
 
+    private static final String ACCESS = "ACCESS";
+    private static final String REFRESH = "REFRESH";
+
+
     private final SecretKey secretKey;
+    private final JwtParser jwtParser;
+
     private final long accessTokenExpiration;
     private final long refreshTokenExpiration;
 
@@ -29,35 +33,29 @@ public class JwtTokenProvider {
         this.secretKey = Keys.hmacShaKeyFor(
                 secret.getBytes(StandardCharsets.UTF_8)
         );
+        this.jwtParser = Jwts.parser().verifyWith(secretKey).build();
         this.accessTokenExpiration = accessTokenExpiration;
         this.refreshTokenExpiration = refreshTokenExpiration;
     }
 
-    /**
-     * Access Token 생성
-     */
+  //토큰 생성
     public String createAccessToken(Long userId) {
         return createToken(
                 userId,
-                "ACCESS",
+                ACCESS,
                 accessTokenExpiration
         );
     }
 
-    /**
-     * Refresh Token 생성
-     */
     public String createRefreshToken(Long userId) {
         return createToken(
                 userId,
-                "REFRESH",
+                REFRESH,
                 refreshTokenExpiration
         );
     }
 
-    /**
-     * JWT 생성
-     */
+    //jwt 생성
     private String createToken(
             Long userId,
             String tokenType,
@@ -69,6 +67,7 @@ public class JwtTokenProvider {
         );
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(userId))
                 .claim("type", tokenType)
                 .issuedAt(now)
@@ -77,77 +76,71 @@ public class JwtTokenProvider {
                 .compact();
     }
 
-    /**
-     * 토큰 유효성 검증
-     */
-    public boolean validateToken(String token) {
-        try {
-            Jwts.parser()
-                    .verifyWith(secretKey)
-                    .build()
-                    .parseSignedClaims(token);
-
-            return true;
-
-        } catch (ExpiredJwtException e) {
-            return false;
-
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /**
-     * JWT에서 userId 추출
-     */
-    public Long getUserId(String token) {
-
-        Claims claims = Jwts.parser()
-                .verifyWith(secretKey)
-                .build()
+    private Claims parseClaims(String token) {
+        return jwtParser
                 .parseSignedClaims(token)
                 .getPayload();
-
-        return Long.valueOf(claims.getSubject());
     }
 
     public long getRefreshTokenExpiration() {
         return refreshTokenExpiration;
     }
 
-    /**
-     * Refresh Token 유효성 및 만료 여부 검증
-     */
-    public void validateRefreshToken(String token) {
+    //토큰 유효성 검증
+    // Access Token 검증
+    public Long validateAccessToken(String token) {
+        return validateTokenType(
+                token,
+                ACCESS,
+                AuthErrorCode.INVALID_ACCESS_TOKEN,
+                AuthErrorCode.INVALID_ACCESS_TOKEN
+        );
+    }
 
+    // Refresh Token 유효성 및 만료 여부 검증
+    public Long validateRefreshToken(String token) {
+        return validateTokenType(
+                token,
+                REFRESH,
+                AuthErrorCode.INVALID_REFRESH_TOKEN,
+                AuthErrorCode.EXPIRED_REFRESH_TOKEN
+        );
+    }
+
+    //공통 토큰 검증
+    private Long validateTokenType(
+            String token,
+            String expectedType,
+            AuthErrorCode invalidErrorCode,
+            AuthErrorCode expiredErrorCode
+    ) {
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(secretKey)
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
+            Claims claims = parseClaims(token);
 
             String tokenType =
                     claims.get("type", String.class);
 
-            if (!"REFRESH".equals(tokenType)) {
-                throw new BaseException(
-                        AuthErrorCode.INVALID_REFRESH_TOKEN
-                );
+            if (!expectedType.equals(tokenType)) {
+                throw new BaseException(invalidErrorCode);
             }
 
-        } catch (ExpiredJwtException e) {
-            throw new BaseException(
-                    AuthErrorCode.EXPIRED_REFRESH_TOKEN
-            );
+            if (claims.getExpiration() == null) {
+                throw new BaseException(invalidErrorCode);
+            }
 
-        } catch (BaseException e) {
-            throw e;
+            Long userId = Long.valueOf(claims.getSubject());
+
+            if (userId <= 0) {
+                throw new BaseException(invalidErrorCode);
+            }
+
+            return userId;
+
+        } catch (ExpiredJwtException e) {
+            throw new BaseException(expiredErrorCode);
 
         } catch (JwtException | IllegalArgumentException e) {
-            throw new BaseException(
-                    AuthErrorCode.INVALID_REFRESH_TOKEN
-            );
+            throw new BaseException(invalidErrorCode);
         }
     }
 }

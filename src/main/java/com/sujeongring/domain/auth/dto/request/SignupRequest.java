@@ -2,6 +2,7 @@ package com.sujeongring.domain.auth.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 public record SignupRequest(
 
@@ -25,7 +26,10 @@ public record SignupRequest(
         String departmentName,
 
         @NotBlank(message = "연락 수단은 필수입니다.")
-        String contact
+        String contact,
 
+        @NotBlank(message = "이메일 인증 토큰은 필수입니다.")
+        @Pattern(regexp = "^[a-f0-9]{64}$")
+                String verificationToken
 ) {
 }

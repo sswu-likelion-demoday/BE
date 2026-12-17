@@ -23,19 +23,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.sujeongring.domain.auth.validator.SchoolEmailValidator;
+import com.sujeongring.domain.auth.enums.EmailVerificationPurpose;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
-    private static final String VERIFIED_KEY_PREFIX = "email:verified:";
-
+    private final EmailVerificationService emailVerificationService;
     private final UserRepository userRepository;
     private final WalletRepository walletRepository;
-    private final StringRedisTemplate redisTemplate;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
+    private final SchoolEmailValidator schoolEmailValidator;
+    private final AuthRateLimitService authRateLimitService;
     private final S3Service s3Service;
 
     /**
@@ -51,42 +53,22 @@ public class AuthService {
         return new StudentNumberCheckResponse(!exists);
     }
 
-    /**
-     * 회원가입
-     */
+    // 회원가입
+
     @Transactional
     public SignupResponse signup(
             SignupRequest request,
             MultipartFile profileImage
     ) {
 
-        // 이메일 인증 여부 확인
-        String verifiedKey =
-                VERIFIED_KEY_PREFIX + request.email();
-
-        String verified =
-                redisTemplate.opsForValue().get(verifiedKey);
-
-        if (!"true".equals(verified)) {
-            throw new BaseException(
-                    AuthErrorCode.EMAIL_NOT_VERIFIED
-            );
-        }
-
-        // 이메일에 포함된 학번과 요청 학번 일치 확인
-        String emailStudentNumber =
-                request.email().substring(
-                        0,
-                        request.email().indexOf("@")
+        //학교 이메일 및 학번 일치 검증
+        String email =
+                schoolEmailValidator.validateStudentEmail(
+                        request.email(),
+                        request.studentNumber()
                 );
 
-        if (!emailStudentNumber.equals(request.studentNumber())) {
-            throw new BaseException(
-                    AuthErrorCode.STUDENT_NUMBER_MISMATCH
-            );
-        }
-
-        // 학번 중복 재확인
+        //학번 중복 확인
         if (userRepository.existsByStudentNumber(
                 request.studentNumber()
         )) {
@@ -95,15 +77,20 @@ public class AuthService {
             );
         }
 
-        // 비밀번호 암호화
+        emailVerificationService.consumeVerificationToken(
+                email,
+                EmailVerificationPurpose.SIGNUP,
+                request.verificationToken()
+        );
+
         String encodedPassword =
                 passwordEncoder.encode(request.password());
 
+        // 이후 기존 S3 업로드 및 User, Wallet 생성 코드 유지
+
         /*
          * 회원가입 검증이 끝난 뒤 프로필 이미지를 S3에 업로드한다.
-         *
-         * 반환되는 값은 URL이 아니라
-         * ex) prod/profile-images/uuid.jpg 형태의 objectKey이다.
+         * 반환되는 값은  objectKey이다.
          */
         String profileImageKey = null;
 
@@ -125,10 +112,6 @@ public class AuthService {
                 request.contact().trim()
         );
 
-        /*
-         * profileImageUrl 컬럼에는
-         * 실제 URL이 아닌 S3 objectKey를 저장한다.
-         */
         if (profileImageKey != null) {
             user.updateProfileImage(profileImageKey);
         }
@@ -140,9 +123,6 @@ public class AuthService {
                 new Wallet(savedUser)
         );
 
-        // 이메일 인증 정보 삭제
-        redisTemplate.delete(verifiedKey);
-
         return new SignupResponse(
                 savedUser.getId(),
                 savedUser.getNickname(),
@@ -150,11 +130,17 @@ public class AuthService {
         );
     }
 
-    /**
-     * 로그인
-     */
+    //로그인
     @Transactional(readOnly = true)
-    public LoginResponse login(LoginRequest request) {
+    public LoginResponse login(
+            LoginRequest request,
+            String ip
+    ) {
+
+        authRateLimitService.checkLoginLimit(
+                request.studentNumber(),
+                ip
+        );
 
         User user = userRepository.findByStudentNumber(
                         request.studentNumber()
@@ -209,10 +195,21 @@ public class AuthService {
 
         String refreshToken = request.refreshToken();
 
-        jwtTokenProvider.validateRefreshToken(refreshToken);
-
         Long userId =
-                jwtTokenProvider.getUserId(refreshToken);
+                jwtTokenProvider.validateRefreshToken(refreshToken);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new BaseException(
+                                AuthErrorCode.INVALID_REFRESH_TOKEN
+                        )
+                );
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BaseException(
+                    AuthErrorCode.INVALID_REFRESH_TOKEN
+            );
+        }
 
         String savedRefreshToken =
                 refreshTokenService.get(userId);
@@ -243,39 +240,17 @@ public class AuthService {
         );
     }
 
-    /**
-     * 비밀번호 재설정
-     */
+    //비밀번호 재설정
+
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
 
-        // 이메일 인증 여부 확인
-        String verifiedKey =
-                VERIFIED_KEY_PREFIX + request.email();
-
-        String verified =
-                redisTemplate.opsForValue().get(verifiedKey);
-
-        if (!"true".equals(verified)) {
-            throw new BaseException(
-                    AuthErrorCode.EMAIL_NOT_VERIFIED
-            );
-        }
-
-        // 이메일의 학번과 입력한 학번이 같은지 확인
-        String emailStudentNumber =
-                request.email().substring(
-                        0,
-                        request.email().indexOf("@")
+        String email =
+                schoolEmailValidator.validateStudentEmail(
+                        request.email(),
+                        request.studentNumber()
                 );
 
-        if (!emailStudentNumber.equals(request.studentNumber())) {
-            throw new BaseException(
-                    AuthErrorCode.STUDENT_NUMBER_MISMATCH
-            );
-        }
-
-        // 가입된 사용자 조회
         User user = userRepository
                 .findByStudentNumber(request.studentNumber())
                 .orElseThrow(() ->
@@ -284,20 +259,30 @@ public class AuthService {
                         )
                 );
 
-        // 새 비밀번호 암호화
-        String encodedPassword =
-                passwordEncoder.encode(request.newPassword());
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BaseException(
+                    AuthErrorCode.USER_NOT_FOUND
+            );
+        }
 
-        // 비밀번호 변경
+        emailVerificationService.consumeVerificationToken(
+                email,
+                EmailVerificationPurpose.RESET,
+                request.verificationToken()
+        );
+
+        String encodedPassword =
+                passwordEncoder.encode(
+                        request.newPassword()
+                );
+
         user.changePassword(encodedPassword);
 
-        // 인증 정보 삭제
-        redisTemplate.delete(verifiedKey);
+        refreshTokenService.delete(user.getId());
     }
 
-    /**
-     * 로그아웃
-     */
+    // 로그아웃
+
     public void logout(Long userId) {
 
         // Redis에 저장된 Refresh Token 삭제

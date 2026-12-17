@@ -42,6 +42,12 @@ public enum AuthErrorCode implements ErrorCode {
             "이미 가입된 학번입니다."
     ),
 
+    INVALID_EMAIL_DOMAIN(
+            HttpStatus.BAD_REQUEST,
+            "AUTH_INVALID_EMAIL_DOMAIN",
+            "유효한 학교 이메일을 입력해주세요."
+    ),
+
     //로그인
     INVALID_LOGIN_REQUEST(
             HttpStatus.BAD_REQUEST,
@@ -91,6 +97,18 @@ public enum AuthErrorCode implements ErrorCode {
             HttpStatus.NOT_FOUND,
             "AUTH_USER_NOT_FOUND",
             "가입된 사용자를 찾을 수 없습니다."
+    ),
+
+    TOO_MANY_REQUESTS(
+            HttpStatus.TOO_MANY_REQUESTS,
+        "AUTH_TOO_MANY_REQUESTS",
+                "요청 횟수를 초과했습니다. 잠시 후 다시 시도해주세요."
+    ),
+
+    EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED(
+            HttpStatus.TOO_MANY_REQUESTS,
+        "AUTH_EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED",
+                "인증 실패 횟수를 초과했습니다. 인증번호를 다시 발급해주세요."
     );
 
     private final HttpStatus status;

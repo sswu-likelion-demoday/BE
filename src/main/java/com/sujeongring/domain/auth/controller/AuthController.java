@@ -13,6 +13,7 @@ import com.sujeongring.domain.auth.service.EmailVerificationService;
 import com.sujeongring.global.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
@@ -40,10 +41,15 @@ public class AuthController {
     @PostMapping("/email/send")
     @Operation(summary = "이메일 인증번호 발송", description = "회원가입/비밀번호 재설정을 위한 인증번호를 이메일로 발송합니다.")
     public ApiResponse<EmailSendResponse> sendEmail(
-            @Valid @RequestBody EmailSendRequest request
+            @Valid @RequestBody EmailSendRequest request,
+            HttpServletRequest httpRequest
     ) {
         EmailSendResponse response =
-                emailVerificationService.sendVerificationCode(request.email());
+                emailVerificationService.sendVerificationCode(
+                        request.email(),
+                        request.purpose(),
+                        httpRequest.getRemoteAddr()
+                );
 
         return ApiResponse.success(
                 "인증번호가 발송되었습니다.",
@@ -54,12 +60,15 @@ public class AuthController {
     @PostMapping("/email/verify")
     @Operation(summary = "이메일 인증번호 검증", description = "발급된 인증번호를 검증해 이메일 인증을 완료합니다.")
     public ApiResponse<EmailVerifyResponse> verifyEmail(
-            @Valid @RequestBody EmailVerifyRequest request
+            @Valid @RequestBody EmailVerifyRequest request,
+            HttpServletRequest httpRequest
     ) {
         EmailVerifyResponse response =
                 emailVerificationService.verifyCode(
                         request.email(),
-                        request.verificationCode()
+                        request.verificationCode(),
+                        request.purpose(),
+                        httpRequest.getRemoteAddr()
                 );
 
         return ApiResponse.success(
@@ -116,10 +125,13 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(summary = "로그인", description = "학번/비밀번호로 로그인하고 토큰을 발급합니다.")
     public ApiResponse<LoginResponse> login(
-            @Valid @RequestBody LoginRequest request
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest
     ) {
-        LoginResponse response =
-                authService.login(request);
+        LoginResponse response = authService.login(
+                request,
+                httpRequest.getRemoteAddr()
+        );
 
         return ApiResponse.success(
                 "로그인에 성공하였습니다.",
