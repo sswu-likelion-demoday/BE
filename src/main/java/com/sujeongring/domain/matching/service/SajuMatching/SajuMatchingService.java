@@ -15,6 +15,8 @@ import com.sujeongring.domain.matching.entity.MatchUsage;
 import com.sujeongring.domain.matching.enums.MatchRequestStatus;
 import com.sujeongring.domain.matching.enums.MatchUsageType;
 import com.sujeongring.domain.matching.enums.MatchingType;
+import com.sujeongring.domain.matching.exception.MatchingErrorCode;
+import com.sujeongring.domain.matching.exception.SajuErrorCode;
 import com.sujeongring.domain.matching.repository.MatchRecommendationRepository;
 import com.sujeongring.domain.matching.repository.MatchRequestRepository;
 import com.sujeongring.domain.matching.repository.MatchUsageRepository;
@@ -25,10 +27,12 @@ import com.sujeongring.domain.relationship.service.RelationshipSlotService;
 import com.sujeongring.domain.user.entity.SajuProfile;
 import com.sujeongring.domain.user.entity.User;
 import com.sujeongring.domain.user.enums.UserStatus;
+import com.sujeongring.domain.user.exception.UserErrorCode;
 import com.sujeongring.domain.user.repository.BlockRepository;
 import com.sujeongring.domain.user.repository.SajuProfileRepository;
 import com.sujeongring.domain.user.repository.UserRepository;
 
+import com.sujeongring.global.error.exception.BaseException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,44 +73,49 @@ public class SajuMatchingService {
         //사용자 검증
         User requester = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "사용자를 찾을 수 없습니다."
-                        )
+                        new BaseException(UserErrorCode.USER_NOT_FOUND)
                 );
 
+
         if (requester.getStatus() != UserStatus.ACTIVE) {
-            throw new IllegalStateException(
-                    "활성 사용자만 매칭할 수 있습니다."
+            throw new BaseException(
+                    MatchingErrorCode.INACTIVE_USER
             );
         }
 
         if (!requester.isOnboardingCompleted()) {
-            throw new IllegalStateException(
-                    "온보딩을 완료해야 매칭할 수 있습니다."
+            throw new BaseException(
+                    MatchingErrorCode.ONBOARDING_REQUIRED
             );
         }
 
         relationshipSlotService.validateAvailableSlot(userId);
 
-        // 내 사주 프로필 조회
+        //사주 프로필 조회
         SajuProfile myProfile = sajuProfileRepository
                 .findByUserId(userId)
                 .orElseThrow(() ->
-                        new IllegalStateException(
-                                "사주 정보가 등록되지 않았습니다."
-                        )
+                        new BaseException(SajuErrorCode.PROFILE_REQUIRED)
                 );
+
+        if (!myProfile.isMatchingEnabled()) {
+            throw new BaseException(
+                    SajuErrorCode.MATCHING_DISABLED
+            );
+        }
 
         // 사주 매칭 활성화 여부 검증
         if (!myProfile.isMatchingEnabled()) {
-            throw new IllegalStateException(
-                    "사주 매칭이 비활성화되어 있습니다."
+            throw new BaseException(
+                    SajuErrorCode.MATCHING_DISABLED
             );
         }
+
+        // 필수 사주 정보 검증
         if (myProfile.getCalendarType() == null
                 || myProfile.getBirthDate() == null) {
-            throw new IllegalStateException(
-                    "필수 사주 정보가 등록되지 않았습니다."
+            throw new BaseException(
+                    SajuErrorCode.INCOMPLETE_PROFILE
             );
         }
 
@@ -228,7 +237,8 @@ public class SajuMatchingService {
                 .toList();
 
         if (candidates.isEmpty()) {
-            throw new IllegalStateException(
+            throw new BaseException(
+                    MatchingErrorCode.NO_CANDIDATE,
                     "현재 사주 매칭 가능한 사용자가 없습니다."
             );
         }

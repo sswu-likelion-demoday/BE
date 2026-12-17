@@ -92,8 +92,8 @@ public class UserService {
         if (request.nickname() != null) {
             if (request.nickname().isBlank()
                     || request.nickname().length() > 30) {
-                throw new IllegalArgumentException(
-                        "닉네임은 1~30자 이내여야 합니다."
+                throw new BaseException(
+                        UserErrorCode.INVALID_NICKNAME
                 );
             }
         }
