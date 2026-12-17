@@ -7,6 +7,8 @@ import com.sujeongring.domain.user.entity.SajuProfile;
 import com.sujeongring.domain.user.entity.User;
 import com.sujeongring.domain.user.repository.SajuProfileRepository;
 import com.sujeongring.domain.user.repository.UserRepository;
+import com.sujeongring.domain.user.exception.UserErrorCode;
+import com.sujeongring.global.error.exception.BaseException;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,9 +39,7 @@ public class SajuProfileService {
         // 사용자 조회 및 행 잠금
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "사용자를 찾을 수 없습니다."
-                        )
+                        new BaseException(UserErrorCode.USER_NOT_FOUND)
                 );
 
         // 기존 사주 프로필 조회
