@@ -15,6 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import com.sujeongring.global.error.exception.BaseException;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -42,13 +43,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (!jwtTokenProvider.validateToken(token)) {
+        Long userId;
+
+        try {
+            userId = jwtTokenProvider.validateAccessToken(token);
+
+        } catch (BaseException e) {
             SecurityContextHolder.clearContext();
             filterChain.doFilter(request, response);
             return;
         }
-
-        Long userId = jwtTokenProvider.getUserId(token);
 
         // 사용자 존재 여부 확인
         User user = userRepository.findById(userId)

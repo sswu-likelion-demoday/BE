@@ -51,3 +51,7 @@ aws:
   s3:
     bucket: ${AWS_S3_BUCKET:sujeongring-profile-images}
     region: ${AWS_REGION:ap-northeast-2}
+
+auth:
+  email:
+    allowed-domain: ${SCHOOL_EMAIL_DOMAIN:sungshin.ac.kr}

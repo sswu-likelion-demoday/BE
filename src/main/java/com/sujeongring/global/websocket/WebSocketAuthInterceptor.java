@@ -15,6 +15,9 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import com.sujeongring.domain.user.entity.User;
+import com.sujeongring.domain.user.enums.UserStatus;
+import com.sujeongring.domain.user.repository.UserRepository;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -25,7 +28,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
     private static final String BEARER_PREFIX = "Bearer ";
     private final ChatRoomService chatRoomService;
-
+    private final UserRepository userRepository;
     private final JwtTokenProvider jwtTokenProvider;
 
     @Override
@@ -43,7 +46,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             return message;
         }
 
-        if (StompCommand.CONNECT.equals(accessor.getCommand())) {
+        if (StompCommand.CONNECT.equals(accessor.getCommand())
+                || StompCommand.STOMP.equals(accessor.getCommand())) {
             authenticate(accessor);
         }
 
@@ -67,11 +71,21 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         String token =
                 authorization.substring(BEARER_PREFIX.length());
 
-        if (!jwtTokenProvider.validateToken(token)) {
-            throw new BaseException(AuthErrorCode.UNAUTHORIZED);
-        }
+        Long userId =
+                jwtTokenProvider.validateAccessToken(token);
 
-        Long userId = jwtTokenProvider.getUserId(token);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new BaseException(
+                                AuthErrorCode.INVALID_ACCESS_TOKEN
+                        )
+                );
+
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new BaseException(
+                    AuthErrorCode.INVALID_ACCESS_TOKEN
+            );
+        }
 
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
