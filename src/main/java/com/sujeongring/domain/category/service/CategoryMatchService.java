@@ -15,6 +15,7 @@ import com.sujeongring.domain.category.repository.CategoryMatchMemberRepository;
 import com.sujeongring.domain.category.repository.CategoryMatchRequestRepository;
 import com.sujeongring.domain.user.entity.User;
 import com.sujeongring.domain.user.enums.MbtiType;
+import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.domain.user.repository.UserRepository;
 import com.sujeongring.global.error.CommonErrorCode;
 import com.sujeongring.global.s3.ProfileImageResolver;
@@ -193,6 +194,17 @@ public class CategoryMatchService {
                 .filter(groupMember -> !groupMember.getRequest().getUser().getId().equals(userId))
                 .map(groupMember -> {
                     User matchedUser = groupMember.getRequest().getUser();
+                    if (matchedUser.getStatus() == UserStatus.WITHDRAWN) {
+                        return new CategoryMatchResultResponse.Member(
+                                null,
+                                "탈퇴한 사용자",
+                                null,
+                                null,
+                                null,
+                                null,
+                                null
+                        );
+                    }
                     return new CategoryMatchResultResponse.Member(
                             matchedUser.getId(),
                             matchedUser.getName(),

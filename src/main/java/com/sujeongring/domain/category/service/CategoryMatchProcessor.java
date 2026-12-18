@@ -12,7 +12,10 @@ import com.sujeongring.domain.category.repository.CategoryMatchMemberRepository;
 import com.sujeongring.domain.category.repository.CategoryMatchRequestRepository;
 import com.sujeongring.domain.user.entity.User;
 import com.sujeongring.domain.user.enums.MbtiType;
+import com.sujeongring.domain.user.enums.UserStatus;
 import com.sujeongring.domain.user.repository.BlockRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,6 +39,7 @@ public class CategoryMatchProcessor {
     private final CategoryMatchGroupRepository categoryMatchGroupRepository;
     private final CategoryMatchMemberRepository categoryMatchMemberRepository;
     private final ObjectMapper objectMapper;
+    private final EntityManager entityManager;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void tryMatch(CategoryType categoryType) {
@@ -43,6 +48,16 @@ public class CategoryMatchProcessor {
                         categoryType,
                         CategoryMatchStatus.WAITING
                 );
+
+        // 탈퇴와 매칭을 직렬화하고, 잠금 획득 후 최신 회원 상태를 확인한다.
+        waitingRequests.stream()
+                .map(CategoryMatchRequest::getUser)
+                .distinct()
+                .sorted(Comparator.comparing(User::getId))
+                .forEach(user -> entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE));
+        waitingRequests = waitingRequests.stream()
+                .filter(request -> request.getUser().getStatus() == UserStatus.ACTIVE)
+                .toList();
 
         Set<Long> processedRequestIds = new HashSet<>();
         LocalDateTime now = LocalDateTime.now();
