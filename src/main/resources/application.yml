@@ -55,3 +55,18 @@ aws:
 auth:
   email:
     allowed-domain: ${SCHOOL_EMAIL_DOMAIN:sungshin.ac.kr}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+  metrics:
+    tags:
+      application: sujeongring

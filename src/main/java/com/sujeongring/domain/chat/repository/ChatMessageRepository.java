@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +18,41 @@ public interface ChatMessageRepository
     Optional<ChatMessage> findTopByChatRoomIdOrderByIdDesc(
             Long chatRoomId
     );
+
+    @Query("""
+            SELECT m
+            FROM ChatMessage m
+            WHERE m.chatRoom.id IN :chatRoomIds
+              AND m.id = (
+                  SELECT MAX(latest.id)
+                  FROM ChatMessage latest
+                  WHERE latest.chatRoom = m.chatRoom
+              )
+            """)
+    List<ChatMessage> findLatestByChatRoomIds(
+            @Param("chatRoomIds") Collection<Long> chatRoomIds
+    );
+
+    @Query("""
+            SELECT m.chatRoom.id AS chatRoomId, COUNT(m) AS unreadCount
+            FROM ChatMessage m
+            LEFT JOIN ChatReadStatus rs
+              ON rs.chatRoom = m.chatRoom AND rs.user.id = :userId
+            LEFT JOIN rs.lastReadMessage lastRead
+            WHERE m.chatRoom.id IN :chatRoomIds
+              AND m.id > COALESCE(lastRead.id, 0)
+              AND (m.sender IS NULL OR m.sender.id <> :userId)
+            GROUP BY m.chatRoom.id
+            """)
+    List<UnreadCount> countUnreadMessagesByChatRoomIds(
+            @Param("chatRoomIds") Collection<Long> chatRoomIds,
+            @Param("userId") Long userId
+    );
+
+    interface UnreadCount {
+        Long getChatRoomId();
+        long getUnreadCount();
+    }
 
     List<ChatMessage> findByChatRoomIdOrderByIdDesc(
             Long chatRoomId,
