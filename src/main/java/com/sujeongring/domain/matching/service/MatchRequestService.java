@@ -269,16 +269,16 @@ public class MatchRequestService {
             compatibilityScore = recommendation.getCompatibilityScore();
         }
 
-        //  학번 앞 두 자리 추출
+        // 학번의 세 번째와 네 번째 자리에서 입학년도 추출
         String studentNumber = otherUser.getStudentNumber();
 
         Integer admissionYear = null;
 
         if (studentNumber != null
-                && studentNumber.length() >= 2
-                && studentNumber.substring(0, 2).matches("\\d{2}")) {
+                && studentNumber.length() >= 4
+                && studentNumber.substring(2, 4).matches("\\d{2}")) {
             admissionYear = Integer.parseInt(
-                    studentNumber.substring(0, 2)
+                    studentNumber.substring(2, 4)
             );
         }
 
@@ -288,7 +288,7 @@ public class MatchRequestService {
                         otherUser.getId(),
                         otherUser.getNickname(),
                         admissionYear,
-                        otherUser.getProfileImageUrl()
+                        null
                 );
 
         //  최종 응답 반환
