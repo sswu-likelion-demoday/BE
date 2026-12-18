@@ -36,11 +36,13 @@ dependencies {
         exclude group: 'io.swagger.core.v3', module: 'swagger-annotations'
     }
     implementation 'com.github.usingsky:KoreanLunarCalendar:0.4.0'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
 
     implementation platform('software.amazon.awssdk:bom:2.35.0')
     implementation 'software.amazon.awssdk:s3'
 
     compileOnly 'org.projectlombok:lombok'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     runtimeOnly 'com.mysql:mysql-connector-j'
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'

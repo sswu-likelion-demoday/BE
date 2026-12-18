@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -40,16 +42,32 @@ public class ChatRoomService {
 
     public ChatRoomListResponse getChatRooms(Long userId) {
 
+        List<ChatRoom> rooms = chatRoomRepository.findVisibleChatRooms(
+                userId,
+                List.of(RelationshipStatus.ACTIVE, RelationshipStatus.COMPLETED)
+        );
+        List<Long> roomIds = rooms.stream().map(ChatRoom::getId).toList();
+
+        Map<Long, ChatMessage> lastMessages = roomIds.isEmpty()
+                ? Map.of()
+                : chatMessageRepository.findLatestByChatRoomIds(roomIds).stream()
+                .collect(Collectors.toMap(message -> message.getChatRoom().getId(), message -> message));
+        Map<Long, Long> unreadCounts = roomIds.isEmpty()
+                ? Map.of()
+                : chatMessageRepository.countUnreadMessagesByChatRoomIds(roomIds, userId).stream()
+                .collect(Collectors.toMap(
+                        ChatMessageRepository.UnreadCount::getChatRoomId,
+                        ChatMessageRepository.UnreadCount::getUnreadCount
+                ));
+
         List<ChatRoomSummaryWithSortTime> summaries =
-                chatRoomRepository.findVisibleChatRooms(
+                rooms.stream()
+                        .map(chatRoom -> toSummary(
+                                chatRoom,
                                 userId,
-                                List.of(
-                                        RelationshipStatus.ACTIVE,
-                                        RelationshipStatus.COMPLETED
-                                )
-                        )
-                        .stream()
-                        .map(chatRoom -> toSummary(chatRoom, userId))
+                                lastMessages.get(chatRoom.getId()),
+                                unreadCounts.getOrDefault(chatRoom.getId(), 0L)
+                        ))
                         .sorted(
                                 Comparator.comparing(
                                         ChatRoomSummaryWithSortTime::sortTime
@@ -252,30 +270,13 @@ public class ChatRoomService {
 
     private ChatRoomSummaryWithSortTime toSummary(
             ChatRoom chatRoom,
-            Long userId
+            Long userId,
+            ChatMessage lastMessage,
+            long unreadCount
     ) {
         Relationship relationship = chatRoom.getRelationship();
 
         User partner = getPartner(relationship, userId);
-
-        ChatMessage lastMessage = chatMessageRepository
-                .findTopByChatRoomIdOrderByIdDesc(chatRoom.getId())
-                .orElse(null);
-
-        ChatReadStatus readStatus = chatReadStatusRepository
-                .findByChatRoomIdAndUserId(chatRoom.getId(), userId)
-                .orElse(null);
-
-        long lastReadMessageId =
-                readStatus != null && readStatus.getLastReadMessage() != null
-                        ? readStatus.getLastReadMessage().getId()
-                        : 0L;
-
-        long unreadCount = chatMessageRepository.countUnreadMessages(
-                chatRoom.getId(),
-                userId,
-                lastReadMessageId
-        );
 
         boolean profileImageUnlocked =
                 relationshipUnlockPolicy
